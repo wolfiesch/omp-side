@@ -26,16 +26,19 @@ import type { Runner, TerminalKind } from "./side-management";
 
 const SIDE_CONTEXT_ENTRY = "omp-side.context";
 const USER_TODO_EDIT_ENTRY = "user_todo_edit";
+const SIDE_OWNERSHIP = `This is an independent session. Inherited plans and todos are background, not assignments.
+Follow the user's requests in this session, including explicit requests to take over inherited work.
+Preserve concurrent edits in the shared working directory.`;
 const SIDE_CONTEXT_SWITCH = `<system-notice cause="fork">
-The conversation above belongs to your concurrently running parent session.
-You are a side fork created solely to handle the user's request below.
-
-- Focus exclusively on the user's immediate request.
-- Never continue, update, or complete work from before this notice.
-- The parent owns every earlier todo, plan, and unfinished checklist.
-- The parent may be editing the same working directory. Do not fix or build on its in-flight changes.
-- After answering the side request and completing any todos you created yourself, stop.
+The transcript before this boundary was copied from the parent session.
+${SIDE_OWNERSHIP}
 </system-notice>`;
+
+// nextTurn messages can land after the user's prompt. Never move the fork boundary here.
+const SIDE_REMINDER = `<system-reminder>
+${SIDE_OWNERSHIP}
+Compaction does not change ownership. Continue this session's work and todos as directed by the latest user request.
+</system-reminder>`;
 const POLL_MS = 750;
 const DISCOVER_LIMIT_MS = 60_000;
 const PULL_LIMIT_MS = 30 * 60_000;
@@ -1260,12 +1263,12 @@ async function openSide(pi: ExtensionAPI, ctx: ExtensionCommandContext, request:
 	if (request.pull) watchFork(pi, ctx, sessionFile);
 }
 
-function reinjectSideContext(pi: ExtensionAPI, ctx: ExtensionContext): void {
+function remindSideOwnership(pi: ExtensionAPI, ctx: ExtensionContext): void {
 	if (!isSideFork(ctx)) return;
 	pi.sendMessage(
 		{
-			customType: "omp-side.context-switch",
-			content: SIDE_CONTEXT_SWITCH,
+			customType: "omp-side.reminder",
+			content: SIDE_REMINDER,
 			display: false,
 			attribution: "agent",
 		},
@@ -1279,7 +1282,7 @@ export default function ompSide(pi: ExtensionAPI) {
 		completionModels = buildCompletionModels(ctx);
 	});
 	pi.on("auto_compaction_end", async (event, ctx) => {
-		if (event.result && !event.aborted) reinjectSideContext(pi, ctx);
+		if (event.result && !event.aborted) remindSideOwnership(pi, ctx);
 	});
 	pi.registerCommand("side", {
 		description: "Fork nearby, or manage forks with /side list, /side focus <n>, /side close <n>",
