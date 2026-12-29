@@ -21,8 +21,8 @@ Fork the conversation you are in right now, at this exact point, and open the fo
 
 The extension creates a real child `omp` session before opening it nearby. The child gets the whole
 transcript, its own session file, and `parentSession` lineage, but not the parent's active todo list.
-A fork-boundary instruction keeps earlier work assigned to the concurrently running parent. Nothing
-the child does can affect the main conversation unless you ask for its first answer with `--pull`.
+Earlier work is background unless you ask the child to take it over. The two sessions share a
+working directory, but replies stay in the child unless you use `--pull`.
 
 ## Requirements
 
@@ -193,8 +193,8 @@ the selected terminal, placement, target, child session file, and terminal routi
 Management and repeat-fork grouping use these entries. Confirmed closes are recorded as
 `omp-side.closed`; transcripts are never deleted by a close command.
 
-The boundary is re-injected after child-session compaction. Parent todos therefore remain context,
-not child obligations, and an incomplete-todo reminder cannot resume the parent's work.
+The fork boundary is set once. After automatic compaction, a reminder keeps inherited todos
+separate from the child's own work. You can continue a task in the child without restating it.
 
 ## Known limits
 

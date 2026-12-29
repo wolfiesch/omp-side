@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { __testing } from "./index";
+import ompSide, { __testing } from "./index";
 
 interface Call {
 	command: string;
@@ -170,12 +170,47 @@ describe("tangent isolation", () => {
 				content: [
 					expect.objectContaining({
 						type: "text",
-						text: expect.stringContaining("parent owns every earlier todo"),
+						text: expect.stringContaining('<system-notice cause="fork">'),
 					}),
 				],
 			}),
 		]);
 		expect(closed).toBe(true);
+	});
+
+	test("repeated compactions preserve follow-ups without inserting another fork boundary", async () => {
+		type End = (event: { result?: object; aborted: boolean }, ctx: unknown) => Promise<void>;
+		let compact!: End;
+		const queued: Array<{ content: string; display: boolean }> = [];
+		ompSide({
+			on(name: string, handler: End) {
+				if (name === "auto_compaction_end") compact = handler;
+			},
+			sendMessage(message: (typeof queued)[number]) {
+				queued.push(message);
+			},
+			registerCommand() {},
+			registerShortcut() {},
+		} as never);
+
+		const branch = [{ type: "custom", customType: "omp-side.spawn" }];
+		const ctx = { sessionManager: { getBranch: () => branch } };
+		const success = { result: {}, aborted: false };
+		await compact(success, ctx);
+		branch.push({ type: "custom", customType: __testing.SIDE_CONTEXT_ENTRY });
+		await compact({ aborted: false }, ctx);
+		await compact({ ...success, aborted: true }, ctx);
+		expect(queued).toHaveLength(0);
+
+		for (let i = 0; i < 2; i++) {
+			await compact(success, ctx);
+			expect(queued).toHaveLength(1);
+			const reminder = queued.shift()!;
+			expect(reminder.display).toBe(false);
+			expect(reminder.content).not.toMatch(/cause="fork"|above|below|before this/i);
+			expect(reminder.content).toContain("latest user request");
+			expect(reminder.content).toContain("take over inherited work");
+		}
 	});
 
 	test("recognizes only child context markers", () => {
